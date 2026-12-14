@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { IndianRupee, Banknote, QrCode, Loader2, Check, ChevronDown } from 'lucide-react';
+import { IndianRupee, Banknote, QrCode, Loader2, Check } from 'lucide-react';
 import api from '../api/axiosConfig';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
@@ -8,12 +8,6 @@ import { durationOptions } from '../constants/durationOptions';
 import { useToast } from '../context/ToastContext';
 import { getDisplayName } from '../utils/getDisplayName';
 import { fromDateInputValue, toDateInputValue } from '../utils/dateInput';
-
-// One Mark Paid screen, shared by MemberCard (mobile) and MemberRow (desktop)
-// so the two can never drift apart. It owns its own form state: the parent
-// only decides when it is open (mount it to open, unmount on onClose).
-//
-// Payment comes first; membership settings and the cycle summary follow.
 
 const fieldClass =
   'h-11 w-full rounded-lg border border-[#333] bg-[#0D0D0D] px-3 text-sm text-[#F5F5F0] placeholder-[#666] focus:outline-none focus:border-[#F2C230] transition-colors [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
@@ -62,8 +56,6 @@ function MarkPaidModal({ member, onClose, onUpdated }) {
   const isCustom = durationChoice === 'custom';
   const durationDays = isCustom ? Number(customDays) : Number(durationChoice);
 
-  // Live preview of the cycle that will be saved, so a wrong date is spotted
-  // before pressing Confirm rather than after.
   const start = fromDateInputValue(startDate);
   const end =
     start && durationDays > 0
@@ -89,7 +81,7 @@ function MarkPaidModal({ member, onClose, onUpdated }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (status !== 'idle') return; // guard against double-submit
+    if (status !== 'idle') return;
     setError(null);
     setStatus('submitting');
     try {
@@ -117,16 +109,15 @@ function MarkPaidModal({ member, onClose, onUpdated }) {
   return (
     <>
       <Modal onClose={handleRequestClose} wide>
-        <div className="bg-[#1A1A1A] border border-[#2A2A2A] rounded-lg overflow-hidden">
-          {/* Header */}
-          <div className="flex items-center gap-3 px-4 py-4 border-b border-[#2A2A2A] sm:px-6 lg:px-7">
+        <div className="bg-[#1A1A1A] border border-white/10 rounded-lg overflow-hidden">
+          <div className="flex items-center gap-3 px-4 py-4 border-b border-white/10 sm:px-6 lg:px-7">
             <div className="w-10 h-10 rounded-lg bg-[#F2C230]/10 border border-[#F2C230]/30 flex items-center justify-center shrink-0">
               <IndianRupee className="w-5 h-5 text-[#F2C230]" strokeWidth={2.5} />
             </div>
             <div className="min-w-0">
               <h2 className="text-lg font-black uppercase leading-tight">Record payment</h2>
               <p className="text-sm text-[#999] truncate">
-                {getDisplayName(member)} · {member.gymCode}
+                {getDisplayName(member)} · #{member.gymCode}
               </p>
             </div>
           </div>
@@ -140,7 +131,7 @@ function MarkPaidModal({ member, onClose, onUpdated }) {
 
             <section>
               <SectionTitle>Membership period</SectionTitle>
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.15fr_.85fr] lg:items-end">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.05fr_.95fr] lg:items-start">
                 <div>
                   <Label>Start date</Label>
                   <StartDatePicker
@@ -152,20 +143,25 @@ function MarkPaidModal({ member, onClose, onUpdated }) {
                 </div>
                 <div>
                   <Label>Duration</Label>
-                  <div className="relative">
-                    <select
-                      value={durationChoice}
-                      onChange={(e) => setDurationChoice(e.target.value)}
-                      className={`${fieldClass} appearance-none pr-10 font-semibold`}
-                      aria-label="Membership duration"
-                    >
-                      {durationOptions.map((option) => (
-                        <option key={option.label} value={String(option.days)}>
-                          {option.label.replace(' (days)', '')}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#999] pointer-events-none" />
+                  <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                    {durationOptions.map((option) => {
+                      const val = String(option.days);
+                      const selected = durationChoice === val;
+                      return (
+                        <button
+                          key={option.label}
+                          type="button"
+                          onClick={() => setDurationChoice(val)}
+                          className={`h-11 rounded-lg border text-xs font-bold uppercase transition-colors ${
+                            selected
+                              ? 'border-[#F2C230] bg-[#F2C230]/15 text-[#F2C230]'
+                              : 'border-[#333] bg-[#0D0D0D] text-[#999] hover:border-[#555] hover:text-[#F5F5F0]'
+                          }`}
+                        >
+                          {option.shortLabel}
+                        </button>
+                      );
+                    })}
                   </div>
                   {isCustom && (
                     <input

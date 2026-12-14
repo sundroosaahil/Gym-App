@@ -1,9 +1,9 @@
 function SkeletonRow() {
   return (
-    <tr className="border-t border-[#2A2A2A] animate-pulse">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <td key={i} className="px-4 py-3">
-          <div className="h-3 bg-[#2A2A2A] rounded w-full max-w-[100px]" />
+    <tr className="border-b border-white/[0.06] animate-pulse">
+      {Array.from({ length: 9 }).map((_, i) => (
+        <td key={i} className="px-4 py-4">
+          <div className="h-3.5 bg-[#262626] rounded w-full max-w-[100px]" />
         </td>
       ))}
     </tr>
@@ -11,4 +11,3 @@ function SkeletonRow() {
 }
 
 export default SkeletonRow;
-//lets check if this works

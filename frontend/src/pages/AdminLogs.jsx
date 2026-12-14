@@ -1,7 +1,5 @@
-import { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  ArrowLeft,
   Activity,
   Search,
   LogIn,
@@ -11,15 +9,16 @@ import {
   Trash2,
   IndianRupee,
   UserX,
-  RotateCcw
+  RotateCcw,
+  X,
+  AlertTriangle
 } from 'lucide-react';
 import api from '../api/axiosConfig';
+import AdminHeader from '../components/AdminHeader';
 import SkeletonLogCard from '../components/SkeletonLogCard';
+import EmptyState from '../components/EmptyState';
 import { formatDate } from '../utils/formatDate';
 
-// Icon + color per action, so the log feed is skimmable at a glance instead
-// of every row looking identical except for the label text. Keyed on the
-// exact strings passed to logAction() across the backend routes.
 const ACTION_META = {
   'Logged In': { icon: LogIn, color: '#7DD3FC' },
   'Logged Out': { icon: LogOut, color: '#999999' },
@@ -33,12 +32,23 @@ const ACTION_META = {
 };
 const DEFAULT_ACTION_META = { icon: Activity, color: '#999999' };
 
+const QUICK_ACTION_CHIPS = [
+  'all',
+  'Marked Paid',
+  'Added Member',
+  'Edited Member',
+  'Deleted Member',
+  'Marked Not Renewing'
+];
+
 function isSameDay(a, b) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
 }
 
-// Day-group headers: "Today" / "Yesterday" for the two most recent days,
-// then a plain formatted date for anything older.
 function getDayLabel(date) {
   const now = new Date();
   const yesterday = new Date(now);
@@ -49,15 +59,12 @@ function getDayLabel(date) {
   return formatDate(date);
 }
 
-// Relative time ONLY for today's entries ("5m ago", "2h ago") since that's
-// where freshness actually matters. Anything outside today falls back to a
-// plain time-of-day, since the day-group header above it already carries
-// the date — repeating "3d ago" under a "Sept 3, 2026" header is redundant
-// and less precise than just showing the clock time.
 function formatLogTimestamp(date) {
   const now = new Date();
   if (!isSameDay(date, now)) {
-    return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase();
+    return date
+      .toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
+      .toLowerCase();
   }
   const diffSeconds = Math.floor((now - date) / 1000);
   if (diffSeconds < 60) return 'Just now';
@@ -81,22 +88,38 @@ function formatLogDateTime(date) {
 function AdminLogs() {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [error, setError] = useState(null);
   const [actionFilter, setActionFilter] = useState('all');
   const [adminFilter, setAdminFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  useEffect(() => {
-    api.get('/logs')
+  const fetchLogs = useCallback(() => {
+    api
+      .get('/logs')
       .then((response) => {
         setLogs(response.data);
-        setLoading(false);
+        setError(null);
+        setLastSyncedAt(new Date());
       })
       .catch(() => {
         setError('Failed to load logs');
+      })
+      .finally(() => {
         setLoading(false);
+        setIsRefreshing(false);
       });
   }, []);
+
+  const handleManualRefresh = useCallback(() => {
+    setIsRefreshing(true);
+    fetchLogs();
+  }, [fetchLogs]);
+
+  useEffect(() => {
+    fetchLogs();
+  }, [fetchLogs]);
 
   const actionOptions = useMemo(
     () => ['all', ...new Set(logs.map((log) => log.action))],
@@ -127,8 +150,6 @@ function AdminLogs() {
     });
   }, [logs, actionFilter, adminFilter, searchQuery]);
 
-  // Bucket the already-sorted (newest-first) log list into day groups,
-  // preserving order. Logs within a day stay in their existing order.
   const groupedLogs = useMemo(() => {
     const groups = [];
     let currentKey = null;
@@ -144,139 +165,206 @@ function AdminLogs() {
     return groups;
   }, [filteredLogs]);
 
-  const selectClass =
-    'bg-[#1A1A1A] border border-[#333] rounded px-3 py-2 text-sm text-[#F5F5F0] focus:outline-none focus:border-[#F2C230]';
+  const hasActiveFilters = actionFilter !== 'all' || adminFilter !== 'all' || searchQuery.trim() !== '';
 
-  if (error) return <p className="p-8 text-red-400">{error}</p>;
+  function clearFilters() {
+    setActionFilter('all');
+    setAdminFilter('all');
+    setSearchQuery('');
+  }
+
+  const selectClass =
+    'h-11 bg-[#151515] border border-white/10 rounded-xl px-3 text-sm text-[#F5F5F0] focus:outline-none focus:border-[#F2C230] transition-colors';
 
   return (
     <div className="min-h-screen bg-[#0D0D0D] text-[#F5F5F0]">
-      <div className="max-w-4xl mx-auto px-6 py-8">
-        <Link
-          to="/admin"
-          className="inline-flex items-center gap-2 text-sm text-[#999] hover:text-[#F5F5F0] transition-colors mb-6"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Dashboard
-        </Link>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <AdminHeader
+          title="Activity Log"
+          subtitle="Logs auto-delete after 60 days (latest 200 shown)"
+          onRefresh={handleManualRefresh}
+          isRefreshing={isRefreshing}
+          lastSyncedAt={lastSyncedAt}
+        />
 
-        <h1 className="text-2xl md:text-3xl font-black uppercase tracking-tight mb-2">
-          Admin Activity Log
-        </h1>
-        <p className="text-xs text-[#666] mb-6">Logs are automatically deleted after 60 days.</p>
-
-        {!loading && logs.length > 0 && (
-          <>
-            {/* Sticky like the search bar on AdminDashboard — stays pinned
-                under the header while scrolling a long log list. Only the
-                search box sticks; filters below scroll normally, same
-                split as the dashboard. */}
-            <div className="sticky top-0 z-30 bg-[#0D0D0D] pt-2 pb-4 -mx-6 px-6 md:static md:mx-0 md:px-0 md:pt-0 md:pb-0 md:mb-3">
-              <label className="block text-xs text-[#999] uppercase mb-1">Search</label>
-              <div className="relative">
-                <Search className="w-4 h-4 text-[#666] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search details, action, admin..."
-                  className="w-full bg-[#1A1A1A] border border-[#333] rounded pl-9 pr-3 py-2 text-sm text-[#F5F5F0] placeholder-[#666] focus:outline-none focus:border-[#F2C230]"
-                />
-              </div>
-            </div>
-
-            {/* Action + Admin grouped in their own row so they always sit
-                side by side, even on narrow phones — relying on flex-wrap
-                alone let them fall onto separate stacked rows once the
-                search box above claimed the full first line. */}
-            <div className="flex gap-3 mb-6">
-              <div className="flex-1 sm:flex-none sm:w-auto min-w-0">
-                <label className="block text-xs text-[#999] uppercase mb-1">Action</label>
-                <select
-                  value={actionFilter}
-                  onChange={(e) => setActionFilter(e.target.value)}
-                  className={`${selectClass} w-full`}
-                >
-                  {actionOptions.map((action) => (
-                    <option key={action} value={action}>
-                      {action === 'all' ? 'All Actions' : action}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex-1 sm:flex-none sm:w-auto min-w-0">
-                <label className="block text-xs text-[#999] uppercase mb-1">Admin</label>
-                <select
-                  value={adminFilter}
-                  onChange={(e) => setAdminFilter(e.target.value)}
-                  className={`${selectClass} w-full`}
-                >
-                  {adminOptions.map((opt) => (
-                    <option key={opt.email} value={opt.email}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </>
-        )}
-
-        {loading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <SkeletonLogCard key={i} />
-            ))}
+        {!loading && error ? (
+          <div className="rounded-2xl border border-white/10 bg-[#151515] p-6">
+            <EmptyState
+              icon={AlertTriangle}
+              title="Could not load logs"
+              message={error}
+              actionLabel="Retry"
+              onAction={handleManualRefresh}
+            />
           </div>
-        ) : filteredLogs.length === 0 ? (
-          <p className="text-[#666]">No activity matches these filters.</p>
         ) : (
-          <div className="space-y-5">
-            {groupedLogs.map((group) => (
-              <div key={group.label + group.entries[0]._id}>
-                <p className="text-xs font-bold text-[#666] uppercase tracking-wide mb-2">
-                  {group.label}
-                </p>
-                <div className="space-y-2">
-                  {group.entries.map((log) => {
-                    const meta = ACTION_META[log.action] || DEFAULT_ACTION_META;
-                    const Icon = meta.icon;
-                    const date = new Date(log.createdAt);
-                    return (
-                      <div
-                        key={log._id}
-                        className="bg-[#1A1A1A] border border-[#2A2A2A] rounded-lg p-4"
+          <>
+            {!loading && logs.length > 0 && (
+              <div className="mb-6 space-y-3">
+                <div className="sticky top-0 z-30 bg-[#0D0D0D]/95 backdrop-blur-sm pt-2 pb-2 -mx-4 px-4 sm:-mx-6 sm:px-6 md:static md:mx-0 md:px-0 md:pt-0 md:pb-0 flex flex-col gap-2.5 md:flex-row md:items-center">
+                  <div className="relative flex-1 min-w-0">
+                    <Search className="w-4 h-4 text-[#666] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search details, action, admin..."
+                      className="h-11 w-full bg-[#151515] border border-white/10 rounded-xl pl-10 pr-10 text-sm text-[#F5F5F0] placeholder-[#666] focus:outline-none focus:border-[#F2C230] transition-colors"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Clear log search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-full text-[#666] hover:text-[#F5F5F0] hover:bg-white/5 transition-colors"
                       >
-                        <div className="flex items-start gap-3">
-                          <span
-                            className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
-                            style={{ backgroundColor: `${meta.color}22` }}
-                          >
-                            <Icon className="w-4 h-4" style={{ color: meta.color }} />
-                          </span>
-                          <div className="flex-1 min-w-0 flex justify-between items-start gap-3">
-                            <div className="min-w-0">
-                              <p className="font-bold text-[#F2C230] text-sm uppercase tracking-wide">
-                                {log.action}
-                              </p>
-                              <p className="text-sm text-[#F5F5F0] mt-1 break-words">{log.details}</p>
-                              <p className="text-xs text-[#666] mt-1">by {log.adminName || log.adminEmail}</p>
-                            </div>
-                            <p
-                              className="text-xs text-[#999] whitespace-nowrap"
-                              title={formatLogDateTime(date)}
-                            >
-                              {formatLogTimestamp(date)}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 md:flex md:items-center md:shrink-0">
+                    <select
+                      aria-label="Filter by action"
+                      value={actionFilter}
+                      onChange={(e) => setActionFilter(e.target.value)}
+                      className={`${selectClass} w-full md:w-44`}
+                    >
+                      {actionOptions.map((action) => (
+                        <option key={action} value={action}>
+                          {action === 'all' ? 'All Actions' : action}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      aria-label="Filter by admin"
+                      value={adminFilter}
+                      onChange={(e) => setAdminFilter(e.target.value)}
+                      className={`${selectClass} w-full md:w-44`}
+                    >
+                      {adminOptions.map((opt) => (
+                        <option key={opt.email} value={opt.email}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="hidden sm:flex flex-wrap items-center gap-1.5">
+                    {QUICK_ACTION_CHIPS.map((chip) => {
+                      const selected = actionFilter === chip;
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => setActionFilter(chip)}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors ${
+                            selected
+                              ? 'border-[#F2C230] bg-[#F2C230]/15 text-[#F2C230]'
+                              : 'border-white/10 bg-[#151515] text-[#999] hover:border-white/25 hover:text-[#F5F5F0]'
+                          }`}
+                        >
+                          {chip === 'all' ? 'All Actions' : chip}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-3 text-xs text-[#777] ml-auto">
+                    <span>
+                      Showing <span className="text-[#F5F5F0] font-semibold">{filteredLogs.length}</span> of{' '}
+                      {logs.length} entries
+                    </span>
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className="font-bold text-[#F2C230] hover:underline"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
-            ))}
-          </div>
+            )}
+
+            {loading ? (
+              <div className="space-y-2">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <SkeletonLogCard key={i} />
+                ))}
+              </div>
+            ) : filteredLogs.length === 0 ? (
+              <div className="rounded-2xl border border-white/10 bg-[#151515] p-6">
+                <EmptyState
+                  icon={Activity}
+                  title="No matching activity"
+                  message={
+                    logs.length === 0
+                      ? 'No admin activity recorded yet.'
+                      : 'No activity matches these filters.'
+                  }
+                  actionLabel={hasActiveFilters ? 'Clear filters' : undefined}
+                  onAction={hasActiveFilters ? clearFilters : undefined}
+                />
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {groupedLogs.map((group) => (
+                  <div key={group.label + group.entries[0]._id}>
+                    <p className="text-xs font-bold text-[#666] uppercase tracking-wide mb-2">
+                      {group.label}
+                    </p>
+                    <div className="space-y-2">
+                      {group.entries.map((log) => {
+                        const meta = ACTION_META[log.action] || DEFAULT_ACTION_META;
+                        const Icon = meta.icon;
+                        const date = new Date(log.createdAt);
+                        return (
+                          <div
+                            key={log._id}
+                            className="bg-[#151515] border border-white/10 rounded-xl p-4"
+                          >
+                            <div className="flex items-start gap-3">
+                              <span
+                                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                                style={{ backgroundColor: `${meta.color}22` }}
+                              >
+                                <Icon className="w-4 h-4" style={{ color: meta.color }} />
+                              </span>
+                              <div className="flex-1 min-w-0 flex justify-between items-start gap-3">
+                                <div className="min-w-0">
+                                  <p className="font-bold text-[#F2C230] text-sm uppercase tracking-wide">
+                                    {log.action}
+                                  </p>
+                                  <p className="text-sm text-[#F5F5F0] mt-1 break-words">
+                                    {log.details}
+                                  </p>
+                                  <p className="text-xs text-[#666] mt-1">
+                                    by {log.adminName || log.adminEmail}
+                                  </p>
+                                </div>
+                                <p
+                                  className="text-xs text-[#999] whitespace-nowrap"
+                                  title={formatLogDateTime(date)}
+                                >
+                                  {formatLogTimestamp(date)}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

@@ -1,156 +1,137 @@
-import { useState, useRef, memo } from 'react';
-import { Pencil, Trash2, MessageCircle, Loader2, Check, IndianRupee, UserX, MapPin, Banknote, QrCode } from 'lucide-react';
+import { useState, useRef, useEffect, memo } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Pencil,
+  Trash2,
+  MessageCircle,
+  Loader2,
+  IndianRupee,
+  UserX,
+  MapPin,
+  Banknote,
+  QrCode,
+  MoreVertical,
+  Receipt,
+  RotateCcw
+} from 'lucide-react';
 import api from '../api/axiosConfig';
 import StatusBadge from './StatusBadge';
 import ConfirmDialog from './ConfirmDialog';
-import Modal from './Modal';
+import MarkPaidModal from './MarkPaidModal';
+import EditMemberModal from './EditMemberModal';
+import MemberHistoryModal from './MemberHistoryModal';
 import { formatDate } from '../utils/formatDate';
 import { buildWhatsAppReminderLink } from '../utils/sendWhatsAppReminder';
-import { toFullPhone, toLocalPhone } from '../utils/formatPhone';
 import { getRenewalLabel } from '../utils/renewalLabel';
 import { useToast } from '../context/ToastContext';
 import { getDisplayName } from '../utils/getDisplayName';
 import { getMissingDetails } from '../utils/getMissingDetails';
-import PlaceAutocomplete from './PlaceAutocomplete';
-import MarkPaidModal from './MarkPaidModal';
 
-function MemberRow({ member, isOpen, onToggle, onUpdated }) {
+function MemberRow({ member, onUpdated }) {
   const { showToast } = useToast();
   const [showMarkPaid, setShowMarkPaid] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [notRenewingStatus, setNotRenewingStatus] = useState('idle'); // 'idle' | 'submitting' | 'success'
+  const [notRenewingStatus, setNotRenewingStatus] = useState('idle');
+  const [reactivating, setReactivating] = useState(false);
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState({ top: 0, right: 0 });
+  const menuBtnRef = useRef(null);
+  const menuPopoverRef = useRef(null);
+
+  const receiptsCount = member.receipts ? member.receipts.length : 0;
   const latestReceiptNo =
-    member.receipts && member.receipts.length > 0
-      ? member.receipts[member.receipts.length - 1].receiptNo
-      : null;
+    receiptsCount > 0 ? member.receipts[receiptsCount - 1].receiptNo : null;
 
   const { color: missingColor, message: missingMessage } = getMissingDetails(member);
   const missingDotClass = missingColor === 'red' ? 'bg-red-400' : 'bg-blue-400';
-  const missingTextClass = missingColor === 'red' ? 'text-red-400' : 'text-blue-400';
-
-  const makeEditSnapshot = () => ({
-    firstName: member.firstName || '',
-    lastName: member.lastName || '',
-    residence: member.residence || '',
-    phone: toLocalPhone(member.phone),
-    amountPaid: member.amountPaid,
-    receiptNo: latestReceiptNo || '',
-    paymentMode: member.paymentMode || ''
-  });
-
-  const [editData, setEditData] = useState(makeEditSnapshot);
-  const [editError, setEditError] = useState(null);
-  const [editStatus, setEditStatus] = useState('idle'); // 'idle' | 'submitting' | 'success'
-  const [remindMessage, setRemindMessage] = useState(null);
-  // Asks "discard changes?" before actually closing the Edit modal.
-  const [confirmDiscardEdit, setConfirmDiscardEdit] = useState(false);
-  // Snapshot taken the moment the Edit modal opens, so we can tell whether
-  // anything actually changed before warning about discarding it.
-  const initialEditDataRef = useRef(editData);
-
   const hasPhone = Boolean(member.phone);
 
-  function handleOpenEdit() {
-    const snapshot = makeEditSnapshot();
-    setEditData(snapshot);
-    initialEditDataRef.current = snapshot;
-    setEditError(null);
-    setEditStatus('idle');
-    setShowEdit(true);
-  }
+  useEffect(() => {
+    if (!menuOpen) return;
+    function closeOnOutside(e) {
+      if (
+        menuBtnRef.current?.contains(e.target) ||
+        menuPopoverRef.current?.contains(e.target)
+      ) {
+        return;
+      }
+      setMenuOpen(false);
+    }
+    function closeOnKeyOrScroll(e) {
+      if (e.type === 'keydown' && e.key !== 'Escape') return;
+      setMenuOpen(false);
+    }
+    document.addEventListener('mousedown', closeOnOutside);
+    window.addEventListener('keydown', closeOnKeyOrScroll);
+    window.addEventListener('scroll', closeOnKeyOrScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutside);
+      window.removeEventListener('keydown', closeOnKeyOrScroll);
+      window.removeEventListener('scroll', closeOnKeyOrScroll, true);
+    };
+  }, [menuOpen]);
 
-  function isEditDirty() {
-    return JSON.stringify(editData) !== JSON.stringify(initialEditDataRef.current);
-  }
-
-  function handleRequestCloseEdit() {
-    if (isEditDirty()) {
-      setConfirmDiscardEdit(true);
+  function handleToggleMenu(e) {
+    e.stopPropagation();
+    if (menuOpen) {
+      setMenuOpen(false);
       return;
     }
-    setShowEdit(false);
+    const rect = menuBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUpward = spaceBelow < 160;
+      setMenuPos({
+        top: openUpward ? rect.top - 8 : rect.bottom + 6,
+        right: window.innerWidth - rect.right,
+        openUpward
+      });
+    }
+    setMenuOpen(true);
   }
 
-  function handleConfirmDiscardEdit() {
-    setEditData(initialEditDataRef.current);
-    setEditError(null);
-    setConfirmDiscardEdit(false);
-    setShowEdit(false);
-  }
-
-  function handleOpenMarkPaid() {
-    setShowMarkPaid(true);
-  }
-
-  function handleRemindClick() {
+  function handleRemindClick(e) {
+    e.stopPropagation();
     if (member.status === 'active') {
-      showRemindMessage('This member is active no reminder needed.');
+      showToast('This member is active — no reminder needed', 'error');
       return;
     }
     if (!hasPhone) {
-      showRemindMessage('No phone number added for this member.');
+      showToast('No phone number added for this member', 'error');
       return;
     }
     window.open(buildWhatsAppReminderLink(member), '_blank', 'noopener,noreferrer');
   }
 
-  function showRemindMessage(msg) {
-    setRemindMessage(msg);
-    setTimeout(() => setRemindMessage(null), 2500);
-  }
-
   async function handleNotRenewing() {
-    if (notRenewingStatus !== 'idle') return; // guard against double-submit
+    if (notRenewingStatus !== 'idle') return;
+    setMenuOpen(false);
     setNotRenewingStatus('submitting');
     try {
       await api.put(`/members/${member._id}/not-renewing`);
-      setNotRenewingStatus('success');
-      setTimeout(() => {
-        setNotRenewingStatus('idle');
-        onUpdated();
-      }, 700);
+      setNotRenewingStatus('idle');
+      showToast(`${getDisplayName(member)} marked not renewing`);
+      onUpdated();
     } catch (err) {
       setNotRenewingStatus('idle');
+      showToast(err.response?.data?.error || 'Failed to update renewal status', 'error');
     }
   }
 
   async function handleReactivate() {
+    if (reactivating) return;
+    setReactivating(true);
     try {
       await api.put(`/members/${member._id}/reactivate`);
       showToast(`${getDisplayName(member)} reactivated`);
       onUpdated();
     } catch (err) {
       showToast(err.response?.data?.error || 'Failed to reactivate member', 'error');
-    }
-  }
-
-  async function handleEditSubmit(e) {
-    e.preventDefault();
-    if (editStatus !== 'idle') return; // guard against double-submit
-    setEditError(null);
-    setEditStatus('submitting');
-    try {
-      await api.put(`/members/${member._id}`, {
-        firstName: editData.firstName,
-        lastName: editData.lastName,
-        residence: editData.residence,
-        phone: toFullPhone(editData.phone),
-        amountPaid: Number(editData.amountPaid),
-        paymentMode: editData.paymentMode,
-        ...(editData.receiptNo.trim() && { receiptNo: editData.receiptNo.trim() })
-      });
-      setEditStatus('success');
-      showToast(`${getDisplayName(member)} updated`);
-      setTimeout(() => {
-        setShowEdit(false);
-        setEditStatus('idle');
-        onUpdated();
-      }, 700);
-    } catch (err) {
-      setEditError(err.response?.data?.error || 'Failed to update member');
-      setEditStatus('idle');
+    } finally {
+      setReactivating(false);
     }
   }
 
@@ -166,19 +147,24 @@ function MemberRow({ member, isOpen, onToggle, onUpdated }) {
     }
   }
 
-  const editInputClass =
-    'bg-[#0D0D0D] border border-[#333] rounded px-3 py-2 text-sm w-full text-[#F5F5F0] focus:outline-none focus:border-[#F2C230]';
+  const renewal = getRenewalLabel(member);
 
   return (
-    <tbody>
+    <>
       <tr
-        onClick={() => onToggle(member._id, getDisplayName(member))}
-        className={`cursor-pointer ${member.status === 'pending' ? 'bg-orange-500/5' : ''}`}
+        onClick={() => setShowHistory(true)}
+        className={`group cursor-pointer border-b border-white/[0.06] last:border-b-0 transition-colors hover:bg-white/[0.03] ${
+          member.status === 'pending' ? 'bg-orange-500/[0.04]' : ''
+        }`}
       >
-        <td className="border border-[#2A2A2A] px-4 py-3 font-mono text-[#999]">{member.gymCode}</td>
-        <td className="border border-[#2A2A2A] px-4 py-3 font-semibold">
-          <span className="flex items-center gap-1.5">
-            {getDisplayName(member)}
+        <td className="px-4 py-3.5 font-mono text-xs text-[#888] whitespace-nowrap">
+          #{member.gymCode}
+        </td>
+        <td className="px-4 py-3.5 font-semibold text-[#F5F5F0]">
+          <span className="flex items-center gap-2">
+            <span className="group-hover:text-[#F2C230] transition-colors">
+              {getDisplayName(member)}
+            </span>
             {missingMessage && (
               <span
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${missingDotClass}`}
@@ -188,124 +174,181 @@ function MemberRow({ member, isOpen, onToggle, onUpdated }) {
             )}
           </span>
         </td>
-        <td className="border border-[#2A2A2A] px-4 py-3 text-[#999]">
-          <span className="flex items-center gap-1">
-            <MapPin className="w-3.5 h-3.5 shrink-0 text-[#666]" />
-            {member.residence || '—'}
+        <td className="px-4 py-3.5 text-sm text-[#999]">
+          <span className="flex items-center gap-1.5">
+            <MapPin className="w-3.5 h-3.5 shrink-0 text-[#555]" />
+            <span className="truncate max-w-[160px]">{member.residence || '—'}</span>
           </span>
         </td>
-        <td className="border border-[#2A2A2A] px-4 py-3"><StatusBadge status={member.status} /></td>
-        <td className="border border-[#2A2A2A] px-4 py-3 text-[#999]">{formatDate(member.startDate)}</td>
-        <td className="border border-[#2A2A2A] px-4 py-3 text-[#999]">{formatDate(member.endDate)}</td>
-        <td className={`border border-[#2A2A2A] px-4 py-3 font-bold ${getRenewalLabel(member).colorClass}`}>
-          {getRenewalLabel(member).text}
+        <td className="px-4 py-3.5 whitespace-nowrap">
+          <StatusBadge status={member.status} />
         </td>
-        <td className="border border-[#2A2A2A] px-4 py-3 text-[#999]">
-          <span className="flex items-center gap-1.5">
-            ₹{Number(member.amountPaid || 0).toLocaleString('en-IN')}
+        <td className="px-4 py-3.5 text-sm text-[#999] whitespace-nowrap">
+          {formatDate(member.startDate)}
+        </td>
+        <td className="px-4 py-3.5 text-sm text-[#999] whitespace-nowrap">
+          {formatDate(member.endDate)}
+        </td>
+        <td className={`px-4 py-3.5 text-sm font-bold whitespace-nowrap ${renewal.colorClass}`}>
+          {renewal.text}
+        </td>
+        <td className="px-4 py-3.5 whitespace-nowrap">
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-[#ddd]">
+            <span>₹{Number(member.amountPaid || 0).toLocaleString('en-IN')}</span>
             {member.paymentMode === 'cash' && (
               <Banknote className="w-3.5 h-3.5 text-[#F2C230]" aria-label="Paid by cash" />
             )}
             {member.paymentMode === 'upi' && (
               <QrCode className="w-3.5 h-3.5 text-[#F2C230]" aria-label="Paid by UPI" />
             )}
-          </span>
-          <div className="text-xs text-[#666]">Rcpt: {latestReceiptNo || '—'}</div>
+          </div>
+          <div className="text-[11px] text-[#666] flex items-center gap-1.5">
+            <span>Rcpt: {latestReceiptNo || '—'}</span>
+            {receiptsCount > 1 && (
+              <span className="rounded bg-white/5 px-1.5 py-px text-[10px] text-[#999]">
+                {receiptsCount}x
+              </span>
+            )}
+          </div>
         </td>
-        <td className="border border-[#2A2A2A] px-3 py-2 text-center text-xs uppercase tracking-wide text-[#666]">
-          {isOpen ? 'Actions below' : 'Click to take action'}
-        </td>
-      </tr>
-
-      <tr className={isOpen ? '' : 'hidden'}>
-        <td colSpan="9" className="border border-t-0 border-[#2A2A2A] border-b-2 border-b-[#333] px-4 py-3">
-          {missingMessage && (
-            <p className={`text-xs ${missingTextClass} mb-2`}>{missingMessage}</p>
-          )}
-          <div className="flex items-stretch gap-2">
+        <td
+          className="px-4 py-3.5 whitespace-nowrap"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-end gap-1.5">
             {member.renewalIntent === 'not_renewing' ? (
               <button
+                type="button"
                 onClick={handleReactivate}
-                className="flex-1 bg-[#2A2A2A] text-[#F5F5F0] text-sm font-bold uppercase py-2.5 rounded hover:bg-[#333] active:scale-95 transition-all"
+                disabled={reactivating}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#2A2A2A] px-2.5 py-1.5 text-xs font-bold uppercase text-[#F5F5F0] hover:bg-[#333] transition-colors disabled:opacity-60"
               >
+                {reactivating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
                 Reactivate
               </button>
             ) : (
               <>
                 <button
+                  type="button"
+                  onClick={() => setShowMarkPaid(true)}
+                  title="Mark Paid"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#F2C230] px-2.5 py-1.5 text-xs font-black uppercase text-black hover:bg-[#C6FF3D] transition-colors"
+                >
+                  <IndianRupee className="w-3.5 h-3.5" strokeWidth={2.5} />
+                  Paid
+                </button>
+                <button
+                  type="button"
                   onClick={handleRemindClick}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded border text-sm font-bold uppercase transition-colors ${
+                  title={
                     member.status === 'active'
-                      ? 'border-[#333] text-[#555] hover:bg-[#2A2A2A]/50'
+                      ? 'Active member (no reminder needed)'
                       : !hasPhone
-                      ? 'border-red-500/40 text-red-400 hover:bg-red-500/10'
-                      : 'border-[#25D366]/40 text-[#25D366] hover:bg-[#25D366]/10'
+                        ? 'No phone number added'
+                        : 'Send WhatsApp reminder'
+                  }
+                  aria-label="Send WhatsApp reminder"
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                    member.status === 'active'
+                      ? 'border-white/10 text-[#555] hover:bg-white/5'
+                      : !hasPhone
+                        ? 'border-red-500/30 text-red-400 hover:bg-red-500/10'
+                        : 'border-[#25D366]/40 text-[#25D366] hover:bg-[#25D366]/10'
                   }`}
                 >
-                  <MessageCircle className="w-4 h-4" />
-                  Remind
-                </button>
-                <button
-                  onClick={handleOpenMarkPaid}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded border border-[#F2C230]/40 text-[#F2C230] text-sm font-bold uppercase hover:bg-[#F2C230]/10 transition-colors"
-                >
-                  <IndianRupee className="w-4 h-4" />
-                  Mark Paid
-                </button>
-                <button
-                  onClick={handleNotRenewing}
-                  disabled={notRenewingStatus !== 'idle'}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded border text-sm font-bold uppercase transition-all active:scale-95 ${
-                    notRenewingStatus === 'success'
-                      ? 'border-gray-400 bg-gray-500/30 text-gray-200'
-                      : 'border-gray-500/40 text-gray-400 hover:bg-gray-500/10'
-                  } ${notRenewingStatus === 'submitting' ? 'opacity-70 cursor-not-allowed' : ''}`}
-                >
-                  {notRenewingStatus === 'submitting' && (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Marking...
-                    </>
-                  )}
-                  {notRenewingStatus === 'success' && (
-                    <>
-                      <Check className="w-4 h-4" />
-                      Done
-                    </>
-                  )}
-                  {notRenewingStatus === 'idle' && (
-                    <>
-                      <UserX className="w-4 h-4" />
-                      Not Renewing
-                    </>
-                  )}
-                </button>
-                <button
-                  onClick={handleOpenEdit}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded border border-[#333] text-[#999] text-sm font-bold uppercase hover:bg-[#2A2A2A] hover:text-[#F5F5F0] transition-colors"
-                >
-                  <Pencil className="w-4 h-4" />
-                  Edit
-                </button>
-                <button
-                  onClick={() => setShowDeleteConfirm(true)}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded border border-red-500/40 text-red-400 text-sm font-bold uppercase hover:bg-red-500/10 transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  Delete
+                  <MessageCircle className="w-3.5 h-3.5" />
                 </button>
               </>
             )}
+
+            <button
+              type="button"
+              onClick={() => setShowEdit(true)}
+              title="Edit member"
+              aria-label="Edit member"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-[#999] hover:border-[#F2C230]/50 hover:text-[#F5F5F0] hover:bg-white/5 transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              ref={menuBtnRef}
+              type="button"
+              onClick={handleToggleMenu}
+              title="More actions"
+              aria-label="More actions"
+              aria-expanded={menuOpen}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-[#999] hover:border-white/25 hover:text-[#F5F5F0] hover:bg-white/5 transition-colors"
+            >
+              {notRenewingStatus === 'submitting' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F2C230]" />
+              ) : (
+                <MoreVertical className="w-3.5 h-3.5" />
+              )}
+            </button>
           </div>
-          {remindMessage && (
-            <p className="text-xs text-[#999] mt-2">{remindMessage}</p>
-          )}
         </td>
       </tr>
 
-      <tr>
-        <td colSpan="9" className="h-2 bg-[#0D0D0D] p-0 border-0"></td>
-      </tr>
+      {menuOpen &&
+        createPortal(
+          <div
+            ref={menuPopoverRef}
+            style={{
+              position: 'fixed',
+              top: menuPos.top,
+              right: menuPos.right,
+              transform: menuPos.openUpward ? 'translateY(-100%)' : 'none'
+            }}
+            className="z-50 w-48 rounded-xl border border-white/10 bg-[#1A1A1A] shadow-2xl shadow-black/60 overflow-hidden py-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setShowHistory(true);
+              }}
+              className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-[#F5F5F0] hover:bg-white/5 text-left transition-colors"
+            >
+              <Receipt className="w-3.5 h-3.5 text-[#F2C230]" />
+              Details & Receipts ({receiptsCount})
+            </button>
+            {member.renewalIntent !== 'not_renewing' && (
+              <button
+                type="button"
+                onClick={handleNotRenewing}
+                disabled={notRenewingStatus !== 'idle'}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-[#ccc] hover:bg-white/5 text-left transition-colors border-t border-white/[0.06]"
+              >
+                <UserX className="w-3.5 h-3.5 text-[#999]" />
+                Mark Not Renewing
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setShowDeleteConfirm(true);
+              }}
+              className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-red-400 hover:bg-red-500/10 text-left transition-colors border-t border-white/[0.06]"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Delete Member
+            </button>
+          </div>,
+          document.body
+        )}
+
+      {showHistory && (
+        <MemberHistoryModal
+          member={member}
+          onClose={() => setShowHistory(false)}
+          onOpenMarkPaid={() => setShowMarkPaid(true)}
+          onOpenEdit={() => setShowEdit(true)}
+          onReactivate={handleReactivate}
+        />
+      )}
 
       {showMarkPaid && (
         <MarkPaidModal
@@ -316,148 +359,10 @@ function MemberRow({ member, isOpen, onToggle, onUpdated }) {
       )}
 
       {showEdit && (
-        <Modal onClose={handleRequestCloseEdit}>
-          <div className="bg-[#1A1A1A] border border-[#2A2A2A] rounded-lg p-6">
-            <h2 className="text-lg font-black uppercase tracking-wide mb-4 flex items-center gap-2">
-              <Pencil className="w-5 h-5 text-[#F2C230]" strokeWidth={3} />
-              Edit {getDisplayName(member)}
-            </h2>
-
-            {editError && <p className="text-red-400 text-sm mb-3">{editError}</p>}
-
-            <form onSubmit={handleEditSubmit} className="grid sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs text-[#999] uppercase mb-1">First Name</label>
-                <input
-                  value={editData.firstName}
-                  onChange={(e) => setEditData({ ...editData, firstName: e.target.value })}
-                  required
-                  className={editInputClass}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[#999] uppercase mb-1">Last Name</label>
-                <input
-                  value={editData.lastName}
-                  onChange={(e) => setEditData({ ...editData, lastName: e.target.value })}
-                  className={editInputClass}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[#999] uppercase mb-1">Residence</label>
-                <PlaceAutocomplete
-                  value={editData.residence}
-                  onChange={(value) => setEditData({ ...editData, residence: value })}
-                  className={editInputClass}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[#999] uppercase mb-1">Phone</label>
-                <div className="flex">
-                  <span className="flex items-center bg-[#0D0D0D] border border-r-0 border-[#333] rounded-l px-3 text-sm text-[#999]">
-                    +91
-                  </span>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={10}
-                    value={editData.phone}
-                    onChange={(e) =>
-                      setEditData({ ...editData, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })
-                    }
-                    placeholder="9876543210"
-                    className="bg-[#0D0D0D] border border-[#333] rounded-r px-3 py-2 text-sm w-full text-[#F5F5F0] focus:outline-none focus:border-[#F2C230]"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs text-[#999] uppercase mb-1">Amount Paid</label>
-                <input
-                  type="number"
-                  value={editData.amountPaid}
-                  onChange={(e) => setEditData({ ...editData, amountPaid: e.target.value })}
-                  required
-                  className={editInputClass}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs text-[#999] uppercase mb-1">Receipt No.</label>
-                <input
-                  value={editData.receiptNo}
-                  onChange={(e) => setEditData({ ...editData, receiptNo: e.target.value })}
-                  placeholder="optional"
-                  className={editInputClass}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs text-[#999] uppercase mb-1">Payment Mode (optional)</label>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditData({ ...editData, paymentMode: editData.paymentMode === 'cash' ? '' : 'cash' })
-                    }
-                    className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded border text-sm font-bold uppercase transition-colors ${
-                      editData.paymentMode === 'cash'
-                        ? 'border-[#F2C230] bg-[#F2C230]/10 text-[#F2C230]'
-                        : 'border-[#333] text-[#999] hover:border-[#555]'
-                    }`}
-                  >
-                    <Banknote className="w-4 h-4" />
-                    Cash
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditData({ ...editData, paymentMode: editData.paymentMode === 'upi' ? '' : 'upi' })
-                    }
-                    className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded border text-sm font-bold uppercase transition-colors ${
-                      editData.paymentMode === 'upi'
-                        ? 'border-[#F2C230] bg-[#F2C230]/10 text-[#F2C230]'
-                        : 'border-[#333] text-[#999] hover:border-[#555]'
-                    }`}
-                  >
-                    <QrCode className="w-4 h-4" />
-                    UPI
-                  </button>
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={editStatus !== 'idle'}
-                className={`sm:col-span-2 text-sm font-bold uppercase py-2.5 rounded transition-colors flex items-center justify-center gap-2 ${
-                  editStatus === 'success'
-                    ? 'bg-sky-400 text-black'
-                    : 'bg-[#F2C230] text-black hover:bg-[#C6FF3D]'
-                } ${editStatus === 'submitting' ? 'opacity-70 cursor-not-allowed' : ''}`}
-              >
-                {editStatus === 'submitting' && (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Saving...
-                  </>
-                )}
-                {editStatus === 'success' && (
-                  <>
-                    <Check className="w-4 h-4" />
-                    Saved!
-                  </>
-                )}
-                {editStatus === 'idle' && 'Save Changes'}
-              </button>
-            </form>
-          </div>
-        </Modal>
-      )}
-
-      {confirmDiscardEdit && (
-        <ConfirmDialog
-          title="Discard Changes?"
-          message={`You have unsaved edits for ${getDisplayName(member)}. Closing now will discard them.`}
-          confirmLabel="Discard"
-          danger
-          onConfirm={handleConfirmDiscardEdit}
-          onCancel={() => setConfirmDiscardEdit(false)}
+        <EditMemberModal
+          member={member}
+          onClose={() => setShowEdit(false)}
+          onUpdated={onUpdated}
         />
       )}
 
@@ -471,7 +376,7 @@ function MemberRow({ member, isOpen, onToggle, onUpdated }) {
           onCancel={() => setShowDeleteConfirm(false)}
         />
       )}
-    </tbody>
+    </>
   );
 }
 

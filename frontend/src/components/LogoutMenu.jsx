@@ -41,7 +41,7 @@ function LogoutMenu({ onLogout, onLogoutAll, isLoggingOut, dropUp = false, varia
         <button
           onClick={() => setOpen((o) => !o)}
           disabled={isLoggingOut}
-          className="flex items-center justify-center w-8 h-8 rounded text-[#999] hover:text-[#F2C230] hover:bg-[#1A1A1A] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+          className="flex items-center justify-center w-9 h-9 rounded-xl border border-white/10 bg-[#151515] text-[#999] hover:border-[#F2C230]/50 hover:text-[#F2C230] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           aria-label="Account menu"
         >
           {isLoggingOut ? <Loader2 className="w-4 h-4 animate-spin" /> : <MoreVertical className="w-4 h-4" />}
