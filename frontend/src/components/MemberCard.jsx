@@ -9,7 +9,9 @@ import {
   MapPin,
   Banknote,
   QrCode,
-  Receipt
+  Receipt,
+  Hash,
+  CalendarClock
 } from 'lucide-react';
 import api from '../api/axiosConfig';
 import StatusBadge from './StatusBadge';
@@ -109,30 +111,34 @@ function MemberCard({ member, isOpen, onToggle, onUpdated }) {
     >
       {/* Collapsed view — always visible, tap to expand */}
       <div onClick={() => onToggle(member._id, getDisplayName(member))} className="cursor-pointer">
-        <div className="flex justify-between items-start mb-2">
-          <div>
-            <p className="font-semibold flex items-center gap-1.5">
-              {getDisplayName(member)}
-              {missingMessage && (
-                <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${missingDotClass}`}
-                  title={missingMessage}
-                  aria-label={missingMessage}
-                />
-              )}
-            </p>
-            <p className="text-xs text-[#999] font-mono">#{member.gymCode}</p>
-          </div>
+        <div className="flex justify-between items-start gap-3 mb-2.5">
+          <p className="font-semibold text-[#F5F5F0] flex items-center gap-1.5 min-w-0">
+            <span className="truncate">{getDisplayName(member)}</span>
+            {missingMessage && (
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${missingDotClass}`}
+                title={missingMessage}
+                aria-label={missingMessage}
+              />
+            )}
+          </p>
           <StatusBadge status={member.status} />
         </div>
 
-        <p className="text-sm text-[#999] mb-1 flex items-center gap-1">
-          <MapPin className="w-3.5 h-3.5 shrink-0 text-[#666]" />
-          {member.residence || '—'}
-        </p>
-        <p className={`text-sm font-bold ${getRenewalLabel(member).colorClass}`}>
-          {getRenewalLabel(member).text}
-        </p>
+        <div className="space-y-1.5">
+          <p className="flex items-center gap-2 text-xs text-[#999] font-mono">
+            <Hash className="w-3.5 h-3.5 shrink-0 text-[#666]" />
+            <span>{member.gymCode}</span>
+          </p>
+          <p className="flex items-center gap-2 text-sm text-[#999]">
+            <MapPin className="w-3.5 h-3.5 shrink-0 text-[#666]" />
+            <span className="truncate">{member.residence || 'No residence'}</span>
+          </p>
+          <p className={`flex items-center gap-2 text-sm font-bold ${getRenewalLabel(member).colorClass}`}>
+            <CalendarClock className="w-3.5 h-3.5 shrink-0 opacity-80" />
+            <span>{getRenewalLabel(member).text}</span>
+          </p>
+        </div>
       </div>
 
       {/* Expanded view — extra details + actions, only rendered when opened */}

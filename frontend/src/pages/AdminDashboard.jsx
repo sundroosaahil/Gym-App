@@ -31,6 +31,7 @@ import { getMissingDetails } from "../utils/getMissingDetails";
 import { registerPushNotifications } from "../utils/registerPush";
 import { listenForForegroundMessages } from "../firebase";
 import { useToast } from "../context/ToastContext";
+import { adminCache } from "../utils/adminCache";
 
 const VALID_FILTERS = new Set([
   "all",
@@ -50,12 +51,12 @@ function AdminDashboard() {
   const filter = VALID_FILTERS.has(urlFilter) ? urlFilter : "all";
   const urlMember = searchParams.get("member");
 
-  const [members, setMembers] = useState([]);
-  const [loading, setLoading] = useState(true); // true only until the first successful load
+  const [members, setMembers] = useState(() => adminCache.members || []);
+  const [loading, setLoading] = useState(() => !adminCache.members); // true only until the first successful load
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState(() => adminCache.membersSyncedAt);
   const [error, setError] = useState(null);
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(() => Boolean(adminCache.members));
   const [search, setSearch] = useState("");
   const [sortConfig, setSortConfig] = useState(null); // { key, dir: 'asc' | 'desc' } | null
   // While the admin is actively searching (focused or has typed something),
@@ -82,15 +83,20 @@ function AdminDashboard() {
     api
       .get("/members")
       .then((response) => {
+        const syncedAt = new Date();
+        adminCache.members = response.data;
+        adminCache.membersSyncedAt = syncedAt;
         setMembers(response.data);
         setError(null);
-        setLastSyncedAt(new Date());
+        setLastSyncedAt(syncedAt);
         setLoading(false);
         setIsRefreshing(false);
         setHasLoadedOnce(true);
       })
       .catch(() => {
-        setError("Failed to load members");
+        if (!adminCache.members) {
+          setError("Failed to load members");
+        }
         setLoading(false);
         setIsRefreshing(false);
         setHasLoadedOnce(true);
@@ -103,8 +109,17 @@ function AdminDashboard() {
   }, [fetchMembers]);
 
   useEffect(() => {
-    registerPushNotifications();
-    listenForForegroundMessages();
+    if (!adminCache.pushRegistered) {
+      adminCache.pushRegistered = true;
+      registerPushNotifications();
+      listenForForegroundMessages();
+    }
+    // Prefetch sibling admin route chunks so switching tabs is instant.
+    const timer = setTimeout(() => {
+      import("./AnalyticsPage");
+      import("./AdminLogs");
+    }, 250);
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {

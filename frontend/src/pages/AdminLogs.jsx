@@ -18,6 +18,7 @@ import AdminHeader from '../components/AdminHeader';
 import SkeletonLogCard from '../components/SkeletonLogCard';
 import EmptyState from '../components/EmptyState';
 import { formatDate } from '../utils/formatDate';
+import { adminCache } from '../utils/adminCache';
 
 const ACTION_META = {
   'Logged In': { icon: LogIn, color: '#7DD3FC' },
@@ -86,10 +87,9 @@ function formatLogDateTime(date) {
 }
 
 function AdminLogs() {
-  const [logs, setLogs] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [logs, setLogs] = useState(() => adminCache.logs || []);
+  const [loading, setLoading] = useState(() => !adminCache.logs);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [error, setError] = useState(null);
   const [actionFilter, setActionFilter] = useState('all');
   const [adminFilter, setAdminFilter] = useState('all');
@@ -99,12 +99,14 @@ function AdminLogs() {
     api
       .get('/logs')
       .then((response) => {
+        adminCache.logs = response.data;
         setLogs(response.data);
         setError(null);
-        setLastSyncedAt(new Date());
       })
       .catch(() => {
-        setError('Failed to load logs');
+        if (!adminCache.logs) {
+          setError('Failed to load logs');
+        }
       })
       .finally(() => {
         setLoading(false);
@@ -182,9 +184,9 @@ function AdminLogs() {
         <AdminHeader
           title="Activity Log"
           subtitle="Logs auto-delete after 60 days (latest 200 shown)"
+          subtitleClassName="text-[11px] text-[#666]"
           onRefresh={handleManualRefresh}
           isRefreshing={isRefreshing}
-          lastSyncedAt={lastSyncedAt}
         />
 
         {!loading && error ? (
@@ -252,43 +254,39 @@ function AdminLogs() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="hidden sm:flex flex-wrap items-center gap-1.5">
-                    {QUICK_ACTION_CHIPS.map((chip) => {
-                      const selected = actionFilter === chip;
-                      return (
-                        <button
-                          key={chip}
-                          type="button"
-                          onClick={() => setActionFilter(chip)}
-                          className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors ${
-                            selected
-                              ? 'border-[#F2C230] bg-[#F2C230]/15 text-[#F2C230]'
-                              : 'border-white/10 bg-[#151515] text-[#999] hover:border-white/25 hover:text-[#F5F5F0]'
-                          }`}
-                        >
-                          {chip === 'all' ? 'All Actions' : chip}
-                        </button>
-                      );
-                    })}
-                  </div>
+                {(QUICK_ACTION_CHIPS.length > 0 || hasActiveFilters) && (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="hidden sm:flex flex-wrap items-center gap-1.5">
+                      {QUICK_ACTION_CHIPS.map((chip) => {
+                        const selected = actionFilter === chip;
+                        return (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => setActionFilter(chip)}
+                            className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors ${
+                              selected
+                                ? 'border-[#F2C230] bg-[#F2C230]/15 text-[#F2C230]'
+                                : 'border-white/10 bg-[#151515] text-[#999] hover:border-white/25 hover:text-[#F5F5F0]'
+                            }`}
+                          >
+                            {chip === 'all' ? 'All Actions' : chip}
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                  <div className="flex items-center gap-3 text-xs text-[#777] ml-auto">
-                    <span>
-                      Showing <span className="text-[#F5F5F0] font-semibold">{filteredLogs.length}</span> of{' '}
-                      {logs.length} entries
-                    </span>
                     {hasActiveFilters && (
                       <button
                         type="button"
                         onClick={clearFilters}
-                        className="font-bold text-[#F2C230] hover:underline"
+                        className="text-xs font-bold text-[#F2C230] hover:underline ml-auto"
                       >
-                        Reset
+                        Reset filters
                       </button>
                     )}
                   </div>
-                </div>
+                )}
               </div>
             )}
 

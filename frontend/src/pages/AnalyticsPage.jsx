@@ -9,8 +9,6 @@ import {
   Info,
   ChevronDown,
   ChevronUp,
-  IndianRupee,
-  UserPlus,
   ArrowRight,
   ChevronRight
 } from 'lucide-react';
@@ -21,6 +19,7 @@ import DonutChart from '../components/analytics/DonutChart';
 import SkeletonCard from '../components/SkeletonCard';
 import EmptyState from '../components/EmptyState';
 import { getDisplayName } from '../utils/getDisplayName';
+import { adminCache } from '../utils/adminCache';
 
 const MEDAL_STYLES = [
   { bg: '#F2C230', text: '#000', ring: 'ring-2 ring-[#F2C230]' }, // gold
@@ -29,14 +28,14 @@ const MEDAL_STYLES = [
 ];
 
 function AnalyticsPage() {
-  const [revenue, setRevenue] = useState(null);
-  const [newJoins, setNewJoins] = useState(null);
-  const [atRisk, setAtRisk] = useState(null);
-  const [leaderboard, setLeaderboard] = useState(null);
-  const [memberStatus, setMemberStatus] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cached = adminCache.analytics;
+  const [revenue, setRevenue] = useState(() => cached?.revenue || null);
+  const [newJoins, setNewJoins] = useState(() => cached?.newJoins || null);
+  const [atRisk, setAtRisk] = useState(() => cached?.atRisk || null);
+  const [leaderboard, setLeaderboard] = useState(() => cached?.leaderboard || null);
+  const [memberStatus, setMemberStatus] = useState(() => cached?.memberStatus || null);
+  const [loading, setLoading] = useState(() => !cached);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [error, setError] = useState(null);
   const [showAllLeaderboard, setShowAllLeaderboard] = useState(false);
 
@@ -49,16 +48,25 @@ function AnalyticsPage() {
       api.get('/analytics/member-status')
     ])
       .then(([revRes, joinsRes, riskRes, boardRes, statusRes]) => {
-        setRevenue(revRes.data);
-        setNewJoins(joinsRes.data);
-        setAtRisk(riskRes.data);
-        setLeaderboard(boardRes.data);
-        setMemberStatus(statusRes.data);
+        const next = {
+          revenue: revRes.data,
+          newJoins: joinsRes.data,
+          atRisk: riskRes.data,
+          leaderboard: boardRes.data,
+          memberStatus: statusRes.data
+        };
+        adminCache.analytics = next;
+        setRevenue(next.revenue);
+        setNewJoins(next.newJoins);
+        setAtRisk(next.atRisk);
+        setLeaderboard(next.leaderboard);
+        setMemberStatus(next.memberStatus);
         setError(null);
-        setLastSyncedAt(new Date());
       })
       .catch(() => {
-        setError('Could not load analytics. Try refreshing.');
+        if (!adminCache.analytics) {
+          setError('Could not load analytics. Try refreshing.');
+        }
       })
       .finally(() => {
         setLoading(false);
@@ -75,22 +83,13 @@ function AnalyticsPage() {
     loadAll();
   }, [loadAll]);
 
-  const totalMembers = memberStatus
-    ? memberStatus.active + memberStatus.pending + memberStatus.inactive + memberStatus.not_renewing
-    : 0;
-  const activeRate = totalMembers > 0 ? Math.round((memberStatus.active / totalMembers) * 100) : 0;
-  const joinsThisMonth = newJoins && newJoins.length > 0 ? newJoins[newJoins.length - 1].count : 0;
-  const joinsLastMonth = newJoins && newJoins.length > 1 ? newJoins[newJoins.length - 2].count : 0;
-
   return (
     <div className="min-h-screen bg-[#0D0D0D] text-[#F5F5F0]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <AdminHeader
           title="Analytics"
-          subtitle="Revenue, retention, and member health"
           onRefresh={handleManualRefresh}
           isRefreshing={isRefreshing}
-          lastSyncedAt={lastSyncedAt}
         />
 
         {loading && (
@@ -122,90 +121,6 @@ function AnalyticsPage() {
               </span>
             </div>
 
-            {/* KPI Summary Strip */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              <div className="rounded-2xl border border-white/10 bg-[#151515] p-4 sm:p-5">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#999]">
-                    This Month
-                  </span>
-                  <IndianRupee className="w-4 h-4 text-[#C6FF3D]" />
-                </div>
-                <p className="text-2xl sm:text-3xl font-black text-[#F5F5F0]">
-                  ₹{Number(revenue.thisMonth || 0).toLocaleString('en-IN')}
-                </p>
-                <div className="mt-1.5 flex items-center gap-2 text-xs text-[#777] flex-wrap">
-                  <span>vs ₹{Number(revenue.lastMonth || 0).toLocaleString('en-IN')} last mo</span>
-                  {revenue.percentChange !== null && (
-                    <span
-                      className={`inline-flex items-center gap-0.5 font-bold ${
-                        revenue.percentChange >= 0 ? 'text-[#C6FF3D]' : 'text-red-400'
-                      }`}
-                    >
-                      {revenue.percentChange >= 0 ? (
-                        <TrendingUp className="w-3.5 h-3.5" />
-                      ) : (
-                        <TrendingDown className="w-3.5 h-3.5" />
-                      )}
-                      {revenue.percentChange >= 0 ? '+' : ''}
-                      {revenue.percentChange}%
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <Link
-                to="/admin?filter=active"
-                className="group rounded-2xl border border-white/10 bg-[#151515] p-4 sm:p-5 hover:border-[#C6FF3D]/40 hover:-translate-y-0.5 transition-all"
-              >
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#999]">
-                    Active Members
-                  </span>
-                  <Users className="w-4 h-4 text-[#C6FF3D]" />
-                </div>
-                <p className="text-2xl sm:text-3xl font-black text-[#C6FF3D]">
-                  {memberStatus.active}
-                </p>
-                <p className="mt-1.5 text-xs text-[#777] flex items-center justify-between">
-                  <span>{activeRate}% of {totalMembers} total</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#555] group-hover:text-[#C6FF3D] transition-colors" />
-                </p>
-              </Link>
-
-              <div className="rounded-2xl border border-white/10 bg-[#151515] p-4 sm:p-5">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#999]">
-                    New Joins
-                  </span>
-                  <UserPlus className="w-4 h-4 text-[#F2C230]" />
-                </div>
-                <p className="text-2xl sm:text-3xl font-black text-[#F5F5F0]">{joinsThisMonth}</p>
-                <p className="mt-1.5 text-xs text-[#777]">
-                  This month · {joinsLastMonth} last month
-                </p>
-              </div>
-
-              <Link
-                to="/admin?filter=pending"
-                className="group rounded-2xl border border-white/10 bg-[#151515] p-4 sm:p-5 hover:border-[#F2C230]/40 hover:-translate-y-0.5 transition-all"
-              >
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#999]">
-                    At Risk (Grace)
-                  </span>
-                  <AlertTriangle className="w-4 h-4 text-[#F2C230]" />
-                </div>
-                <p className="text-2xl sm:text-3xl font-black text-[#F2C230]">
-                  ₹{Number(atRisk.totalAtRisk || 0).toLocaleString('en-IN')}
-                </p>
-                <p className="mt-1.5 text-xs text-[#777] flex items-center justify-between">
-                  <span>{atRisk.count} pending renewal{atRisk.count === 1 ? '' : 's'}</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#555] group-hover:text-[#F2C230] transition-colors" />
-                </p>
-              </Link>
-            </div>
-
             {/* Member status + New joins */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="bg-[#151515] border border-white/10 rounded-2xl p-4 sm:p-5">
@@ -228,7 +143,7 @@ function AnalyticsPage() {
               <div className="bg-[#151515] border border-white/10 rounded-2xl p-4 sm:p-5">
                 <h3 className="font-bold text-white uppercase tracking-wide text-sm mb-1 flex items-center gap-2">
                   <Users className="w-4 h-4 text-[#F2C230]" />
-                  New Joins — Last 12 Months
+                  New Joins (Last 12 Months)
                 </h3>
                 <p className="text-xs text-[#666] mb-4">
                   Members who started a membership each month
@@ -248,7 +163,7 @@ function AnalyticsPage() {
               <div className="bg-[#151515] border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col">
                 <div className="flex items-center justify-between mb-1">
                   <h3 className="font-bold text-white uppercase tracking-wide text-sm">
-                    Revenue — Last 12 Months
+                    Revenue (Last 12 Months)
                   </h3>
                   {revenue.percentChange !== null && (
                     <span
@@ -349,7 +264,7 @@ function AnalyticsPage() {
                 </span>
               </div>
               <p className="text-xs text-[#666] mb-4">
-                Based on receipts recorded since the receipt feature was added — older payment history isn&apos;t included.
+                Based on receipts recorded since the receipt feature was added; older payment history isn&apos;t included.
               </p>
               {leaderboard.length === 0 ? (
                 <EmptyState icon={Trophy} title="No receipts logged yet" />
