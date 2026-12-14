@@ -159,7 +159,7 @@ function AdminHeader({
       >
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-lg bg-[#F2C230]/15 border border-[#F2C230]/35 ${
+          className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-lg bg-[#262626] border border-white/10 ${
             dragProgress !== null ? 'transition-none' : 'transition-transform duration-200 ease-out'
           }`}
           style={{
@@ -177,8 +177,8 @@ function AdminHeader({
               onClick={handleNavClick}
               className={`relative z-10 flex items-center justify-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-1 text-xs font-semibold uppercase tracking-wide transition-colors ${
                 active
-                  ? 'text-[#F2C230]'
-                  : 'text-[#888] hover:text-[#E5E5E0]'
+                  ? 'text-[#F5F5F0]'
+                  : 'text-[#777] hover:text-[#bbb]'
               }`}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
