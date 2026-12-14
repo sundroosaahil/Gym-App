@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import api from "../api/axiosConfig";
 import AdminHeader from "../components/AdminHeader";
+import AdminSwipeWrapper from "../components/AdminSwipeWrapper";
 import AddMemberForm from "../components/AddMemberForm";
 import MemberRow from "../components/MemberRow";
 import MemberCard from "../components/MemberCard";
@@ -313,7 +314,7 @@ function AdminDashboard() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0D0D0D] text-[#F5F5F0]">
+    <div className="min-h-screen bg-[#0D0D0D] text-[#F5F5F0] overflow-x-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <AdminHeader
           title="Admin Dashboard"
@@ -321,6 +322,7 @@ function AdminDashboard() {
           isRefreshing={isRefreshing}
         />
 
+        <AdminSwipeWrapper>
         {error && !loading ? (
           <div className="rounded-2xl border border-white/10 bg-[#151515] p-6">
             <EmptyState
@@ -617,6 +619,7 @@ function AdminDashboard() {
             </div>
           </>
         )}
+        </AdminSwipeWrapper>
       </div>
 
       {deepLinkTarget && (

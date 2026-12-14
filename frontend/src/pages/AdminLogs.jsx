@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import api from '../api/axiosConfig';
 import AdminHeader from '../components/AdminHeader';
+import AdminSwipeWrapper from '../components/AdminSwipeWrapper';
 import SkeletonLogCard from '../components/SkeletonLogCard';
 import EmptyState from '../components/EmptyState';
 import { formatDate } from '../utils/formatDate';
@@ -179,16 +180,17 @@ function AdminLogs() {
     'h-11 bg-[#151515] border border-white/10 rounded-xl px-3 text-sm text-[#F5F5F0] focus:outline-none focus:border-[#F2C230] transition-colors';
 
   return (
-    <div className="min-h-screen bg-[#0D0D0D] text-[#F5F5F0]">
+    <div className="min-h-screen bg-[#0D0D0D] text-[#F5F5F0] overflow-x-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <AdminHeader
           title="Activity Log"
-          subtitle="Logs auto-delete after 60 days (latest 200 shown)"
+          subtitle="Logs auto delete after 60 days (latest 200 shown)"
           subtitleClassName="text-[9px] leading-tight text-[#666]"
           onRefresh={handleManualRefresh}
           isRefreshing={isRefreshing}
         />
 
+        <AdminSwipeWrapper>
         {!loading && error ? (
           <div className="rounded-2xl border border-white/10 bg-[#151515] p-6">
             <EmptyState
@@ -364,6 +366,7 @@ function AdminLogs() {
             )}
           </>
         )}
+        </AdminSwipeWrapper>
       </div>
     </div>
   );

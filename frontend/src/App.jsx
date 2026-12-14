@@ -3,6 +3,7 @@ import { Routes, Route } from 'react-router-dom';
 import PublicHome from './pages/PublicHome';
 import ProtectedRoute from './components/ProtectedRoute';
 import OfflineBanner from './components/OfflineBanner';
+import LoadingScreen from './components/LoadingScreen';
 import { warmBackend } from './utils/warmBackend';
 
 // Admin pages load only when someone opens them, so public visitors on the
@@ -22,7 +23,7 @@ function App() {
   return (
     <>
       <OfflineBanner />
-      <Suspense fallback={<div className="min-h-screen bg-[#101010]" />}>
+      <Suspense fallback={<LoadingScreen />}>
       <Routes>
         <Route path="/" element={<PublicHome />} />
         <Route path="/login" element={<Login />} />

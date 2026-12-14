@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import api from '../api/axiosConfig';
 import AdminHeader from '../components/AdminHeader';
+import AdminSwipeWrapper from '../components/AdminSwipeWrapper';
 import BarChart from '../components/analytics/BarChart';
 import DonutChart from '../components/analytics/DonutChart';
 import SkeletonCard from '../components/SkeletonCard';
@@ -84,7 +85,7 @@ function AnalyticsPage() {
   }, [loadAll]);
 
   return (
-    <div className="min-h-screen bg-[#0D0D0D] text-[#F5F5F0]">
+    <div className="min-h-screen bg-[#0D0D0D] text-[#F5F5F0] overflow-x-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <AdminHeader
           title="Analytics"
@@ -92,6 +93,7 @@ function AnalyticsPage() {
           isRefreshing={isRefreshing}
         />
 
+        <AdminSwipeWrapper>
         {loading && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {[1, 2, 3, 4].map((i) => <SkeletonCard key={i} />)}
@@ -332,6 +334,7 @@ function AnalyticsPage() {
             </div>
           </div>
         )}
+        </AdminSwipeWrapper>
       </div>
     </div>
   );
