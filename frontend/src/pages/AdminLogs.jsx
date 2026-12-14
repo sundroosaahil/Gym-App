@@ -180,11 +180,11 @@ function AdminLogs() {
 
   return (
     <div className="min-h-screen bg-[#0D0D0D] text-[#F5F5F0]">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <AdminHeader
           title="Activity Log"
           subtitle="Logs auto-delete after 60 days (latest 200 shown)"
-          subtitleClassName="text-[11px] text-[#666]"
+          subtitleClassName="text-[9px] leading-tight text-[#666]"
           onRefresh={handleManualRefresh}
           isRefreshing={isRefreshing}
         />

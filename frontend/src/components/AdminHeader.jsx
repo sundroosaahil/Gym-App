@@ -16,8 +16,7 @@ function AdminHeader({
   subtitle,
   subtitleClassName = 'text-xs text-[#777]',
   onRefresh,
-  isRefreshing = false,
-  lastSyncedAt = null
+  isRefreshing = false
 }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -112,24 +111,18 @@ function AdminHeader({
     }
   }
 
-  const syncedLabel = lastSyncedAt
-    ? lastSyncedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase()
-    : null;
-
   return (
     <header className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-3 pb-1">
-      <div className="min-w-0 flex-1 order-1">
+      <div className="min-h-[52px] min-w-0 flex-1 order-1 md:min-h-[64px]">
         <div className="flex items-center gap-2.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[#F2C230] shrink-0" aria-hidden="true" />
           <h1 className="text-xl md:text-3xl font-black uppercase tracking-tight truncate text-[#F5F5F0]">
             {title}
           </h1>
         </div>
-        {(subtitle || syncedLabel) && (
+        {subtitle && (
           <p className={`mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 ${subtitleClassName}`}>
-            {subtitle && <span>{subtitle}</span>}
-            {subtitle && syncedLabel && <span aria-hidden="true">·</span>}
-            {syncedLabel && <span>Synced {syncedLabel}</span>}
+            <span>{subtitle}</span>
           </p>
         )}
       </div>

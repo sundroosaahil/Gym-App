@@ -54,9 +54,7 @@ function AdminDashboard() {
   const [members, setMembers] = useState(() => adminCache.members || []);
   const [loading, setLoading] = useState(() => !adminCache.members); // true only until the first successful load
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [lastSyncedAt, setLastSyncedAt] = useState(() => adminCache.membersSyncedAt);
   const [error, setError] = useState(null);
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(() => Boolean(adminCache.members));
   const [search, setSearch] = useState("");
   const [sortConfig, setSortConfig] = useState(null); // { key, dir: 'asc' | 'desc' } | null
   // While the admin is actively searching (focused or has typed something),
@@ -83,15 +81,11 @@ function AdminDashboard() {
     api
       .get("/members")
       .then((response) => {
-        const syncedAt = new Date();
         adminCache.members = response.data;
-        adminCache.membersSyncedAt = syncedAt;
         setMembers(response.data);
         setError(null);
-        setLastSyncedAt(syncedAt);
         setLoading(false);
         setIsRefreshing(false);
-        setHasLoadedOnce(true);
       })
       .catch(() => {
         if (!adminCache.members) {
@@ -99,7 +93,6 @@ function AdminDashboard() {
         }
         setLoading(false);
         setIsRefreshing(false);
-        setHasLoadedOnce(true);
       });
   }, []);
 
@@ -324,10 +317,8 @@ function AdminDashboard() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <AdminHeader
           title="Admin Dashboard"
-          subtitle={hasLoadedOnce ? `${members.length} total members` : "Front Desk"}
           onRefresh={handleManualRefresh}
           isRefreshing={isRefreshing}
-          lastSyncedAt={lastSyncedAt}
         />
 
         {error && !loading ? (
