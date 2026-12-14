@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import PublicHome from './pages/PublicHome';
 import ProtectedRoute from './components/ProtectedRoute';
 import OfflineBanner from './components/OfflineBanner';
@@ -14,11 +14,17 @@ const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
 const AdminLogs = lazy(() => import('./pages/AdminLogs'));
 
 function App() {
+  const { pathname } = useLocation();
+
   // Runs on every route (not just PublicHome), so it also covers cases
   // like an admin bookmarking /login directly and skipping the home page.
   useEffect(() => {
     warmBackend();
   }, []);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
   return (
     <>
